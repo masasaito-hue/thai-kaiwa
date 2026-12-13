@@ -65,7 +65,7 @@ const watch = (then, ms) => { clearTimeout(dog); onEnd = then; if (then) dog = s
 const thVoice = () => SH ? SH.best() : window.speechSynthesis?.getVoices().find(v => /^th/i.test(v.lang));
 // 読み上げ：途中で消えないように持っておく。止めた直後に次を頼むと取り消されるので、少し間をあける
 let utter = null, hushed = -1e3;
-const hush = () => { utter = null; const ss = window.speechSynthesis; if (ss && (ss.speaking || ss.pending)) { ss.cancel(); hushed = performance.now(); } };
+const hush = () => { utter = null; const ss = window.speechSynthesis; if (ss && (ss.speaking || ss.pending) && !SH?.priming()) { ss.cancel(); hushed = performance.now(); } };
 function say(text, v = 'f', slow = false, then = null) {
   onEnd = null;
   const k = clips[v + ':' + text] ? v + ':' + text : 'f:' + text;

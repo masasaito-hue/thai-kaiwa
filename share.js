@@ -35,8 +35,10 @@ const voiceState = () => !ss ? 'none' : best() ? (best().localService ? 'local' 
 // 低い声・高い声で、相手と自分を聞き分けられるようにする
 const pitch = v => ({ f: 1.05, f2: .85, m: f ? 1.25 : .7, m2: .55 })[v] || 1;
 // iPhone は、最初に指で触れたときに声を出す許可が決まる
-let primed = false; const prime = () => { if (primed || !ss) return; primed = true; const u = new SpeechSynthesisUtterance(' '); u.volume = 0; u.lang = 'th-TH'; if (best()) u.voice = best(); ss.speak(u); };
-addEventListener('pointerup', prime, { capture: true, once: true });
+let primed = false, quiet = 0; const prime = () => { if (primed || !ss) return; primed = true; if (ss.speaking || ss.pending) return; // この操作で声が出ているなら、準備はいらない
+  const u = new SpeechSynthesisUtterance(' '), done = () => { quiet = 0; }; u.volume = 0; u.lang = 'th-TH'; if (best()) u.voice = best(); u.onend = u.onerror = done; quiet = performance.now(); ss.speak(u); };
+const priming = () => quiet > 0 && performance.now() - quiet < 800; // 準備中の無音を打ち消すと、次の声まで消える
+addEventListener('click', prime, { once: true }); // ボタンの処理が終わった後に動く
 let toast; const warn = () => { if (toast || location.hash === '#guide') return; toast = document.createElement('div'); toast.className = 'toast'; toast.setAttribute('role', 'status'); toast.innerHTML = '<span>この端末に、タイ語の声が見つかりません。文字とルビだけで進められます。</span><a href="#guide">声の入れ方</a><button aria-label="閉じる">×</button>'; document.body.append(toast); $('button', toast).onclick = $('a', toast).onclick = () => toast.remove(); };
 
 /* ---------- オフラインの準備 ---------- */
@@ -93,6 +95,6 @@ function guide({ app, ruby, esc }) {
   seen.add(draw); draw();
 }
 ss?.addEventListener?.('voiceschanged', tell);
-window.SHARE = { me, best, pitch, warn, voiceState, guide, setup, bindSetup,
+window.SHARE = { me, best, priming, pitch, warn, voiceState, guide, setup, bindSetup,
   src: '言葉と言い回しは、タイ語の学習動画2本（<a href="https://youtu.be/JtZsCaz05WA" target="_blank" rel="noopener">タイトレ「超初心者向けタイ語フレーズ100選」</a>、<a href="https://youtu.be/Yn3XbR8JFec" target="_blank" rel="noopener">ゆみかさん「基本動詞トップ25選」</a>）と、旅行会話の本2冊の場面と語彙を参考に、会話に組み直しました。登場人物と会話は創作です。個人が作った学習用のアプリで、動画や本の制作者とは関係ありません。声は端末の読み上げ音声なので、慣れてきたら動画で本物の発音も聞いてください。' };
 })();
