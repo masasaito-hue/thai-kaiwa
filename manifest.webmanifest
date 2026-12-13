@@ -1,0 +1,2 @@
+{ "name": "マリと話すタイ語", "short_name": "マリのタイ語", "description": "会話の流れの中で、タイ文字と言葉を覚えるアプリ", "lang": "ja", "id": "./", "start_url": "./", "scope": "./", "display": "standalone", "background_color": "#ffffff", "theme_color": "#d4106a",
+  "icons": [{ "src": "icon-192.png", "sizes": "192x192", "type": "image/png" }, { "src": "icon-512.png", "sizes": "512x512", "type": "image/png" }, { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }] }
