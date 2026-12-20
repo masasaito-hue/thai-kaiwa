@@ -76,7 +76,7 @@ const setup = ruby => get(SETUP) ? '' : `<section class="setup"><div>${chosen ? 
 const bindSetup = () => { bindMe(); const y = $('#sy'); if (y) y.onclick = () => { put(SETUP, 1); $('.setup').remove(); }; };
 const VO = { ios: '設定 → アクセシビリティ → 読み上げコンテンツ（機種により「読み上げと音声」）→ 声 → タイ語', and: '設定 → ユーザー補助 → テキスト読み上げ → 使っている音声エンジンの設定 → 音声データをインストール → タイ語', mac: 'システム設定 → アクセシビリティ → 読み上げコンテンツ → システムの声 → 声を管理 → タイ語', win: '設定 → 時刻と言語 → 音声認識（音声）→ 音声を追加 → タイ語。入れたあと、ブラウザを開き直します' };
 const IN = { ios: 'Safari で開き、共有ボタン（四角から上向きの矢印）→「ホーム画面に追加」', and: 'Chrome で開き、右上の「⋮」→「ホーム画面に追加」または「アプリをインストール」', mac: 'Safari は「ファイル → Dockに追加」、Chrome はアドレス欄の右の「インストール」', win: 'Chrome か Edge で開き、アドレス欄の右の「インストール」' };
-function guide({ app, ruby, esc }) {
+function guide({ app, ruby, esc, out, put: restore }) {
   const draw = () => {
     if (location.hash !== '#guide') return seen.delete(draw);
     const v = voiceState(), o = off.state;
@@ -86,10 +86,13 @@ function guide({ app, ruby, esc }) {
     app.innerHTML = `<div class="wrap guide"><h1 style="font-size:32px">使い方</h1>${inApp ? '<div class="note"><b>LINEなどのアプリの中で開いています。</b>声が出なかったり、記録が残らなかったりします。メニューから「Safariで開く」または「ブラウザで開く」を選んでください。</div>' : ''}
     <h2 class="sec">あなたの言い方</h2><p class="lead">会話の「わたし」のセリフと、手帳のひと言が切り替わります。覚えた記録はそのまま残ります。</p>${meBtns(ruby)}
     <h2 class="sec">声</h2>${st(V)}<div class="row"><button class="btn2" data-say="สวัสดี" data-v="f">声を出す</button></div><p>声は、お使いの端末の読み上げ機能で出します。聞こえないときは、音量とマナーモードも確かめてください。</p>${v === 'local' ? '' : `<p><b>タイ語の声の入れ方</b><br>${VO[OS]}</p>`}
-    <h2 class="sec">電波がない所で使う</h2>${st(O)}${installed() ? '<p>ホーム画面のアプリとして開いています。</p>' : `<p><b>ホーム画面に置く（おすすめ）</b><br>${IN[OS]}</p>${ask ? '<div class="row"><button class="go" id="ins">ホーム画面に追加する</button></div>' : ''}${OS === 'ios' ? '<p>iPhone では、Safari とホーム画面のアプリで記録が別々になります。先にホーム画面へ追加し、そのアイコンから一度開いてから始めてください。</p>' : ''}`}
-    <h2 class="sec">記録</h2><p>覚えた言葉と進み具合は、この端末の中だけに残ります。ほかの人からは見えず、作った人にも届きません。機種を変えたり、ブラウザのデータを消したりすると、記録も消えます。</p>
+    <h2 class="sec">電波がない所で使う</h2>${st(O)}${installed() ? '<p>ホーム画面のアプリとして開いています。</p>' : `<p><b>ホーム画面に置く（おすすめ）</b><br>${IN[OS]}</p>${ask ? '<div class="row"><button class="go" id="ins">ホーム画面に追加する</button></div>' : ''}${OS === 'ios' ? '<p>iPhone では、Safari とホーム画面のアプリで記録が別々になります。先にホーム画面へ追加し、そのアイコンから一度開いてから始めてください。Safari のまま使うと、7日ほど使わない間に記録が消えることがあります。</p>' : OS === 'mac' ? '<p>Mac の Safari では、7日ほど使わないと記録が消えることがあります。Dock に追加したアプリでは消えにくくなりますが、記録は空の状態から始まります。先に下の「記録を保存する」で保存し、Dock のアプリで「保存した記録を読み込む」を押してください。</p>' : ''}`}
+    <h2 class="sec">記録</h2><p>覚えた言葉と進み具合は、この端末の中だけに残ります。ほかの人からは見えず、作った人にも届きません。機種を変えたり、ブラウザのデータを消したりすると、記録も消えます。その前に記録を保存しておくと、あとで読み込めます。</p><div class="row"><button class="btn2" id="exp">記録を保存する</button><button class="btn2" id="imp">保存した記録を読み込む</button><input type="file" id="fil" accept=".json,application/json" hidden><span id="rcm" role="status"></span></div>
     <h2 class="sec">友だちに教える</h2><p>下のリンクを送るだけで使えます。登録もログインもいりません。記録は人ごとに別々です。</p><p class="url">${esc(url())}</p><div class="row"><button class="go" id="shr">${navigator.share ? 'リンクを送る' : 'リンクをコピー'}</button><span id="shm" role="status"></span></div></div>`;
     bindMe(); const i = $('#ins'); if (i) i.onclick = async () => { const a = ask; ask = null; a.prompt(); await a.userChoice; draw(); };
+    $('#exp').onclick = () => { const a = document.createElement('a'), d = new Date(), z = n => String(n).padStart(2, '0'); a.href = URL.createObjectURL(new Blob([JSON.stringify({ app: 'thai-kaiwa', v: 1, p: out() })], { type: 'application/json' })); a.download = `thai-kaiwa-${d.getFullYear()}${z(d.getMonth() + 1)}${z(d.getDate())}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); };
+    $('#imp').onclick = () => $('#fil').click();
+    $('#fil').onchange = async e => { const f = e.target.files[0], m = $('#rcm'); if (!f) return; try { if (f.size > 2e6) throw Error('大きすぎる'); restore(JSON.parse(await f.text())); m.textContent = '記録を読み込みました'; } catch { m.textContent = '読み込めませんでした。このアプリで保存したファイルを選んでください'; } e.target.value = ''; };
     $('#shr').onclick = async () => { try { if (navigator.share) await navigator.share({ title: 'マリと話すタイ語', text: '会話しながらタイ文字も読めるようになるアプリ', url: url() }); else { await navigator.clipboard.writeText(url()); $('#shm').textContent = 'コピーしました'; } } catch (e) { if (e.name !== 'AbortError') $('#shm').textContent = '上のリンクを長押ししてコピーしてください'; } };
   };
   seen.add(draw); draw();

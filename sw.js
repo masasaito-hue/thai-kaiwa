@@ -1,5 +1,5 @@
 // 一度開いたら、電波がなくても動くようにする。中身が変わるとVERが変わり、次に開いたとき新しくなる
-const VER = 'thai-kaiwa-ffd22fe7f2', FONTS = 'thai-kaiwa-fonts', CORE = ["./","data.js","note.js","app.js","share.js","style.css","manifest.webmanifest","index.html","icon-192.png","apple-touch-icon.png"];
+const VER = 'thai-kaiwa-0bbdf78c5c', FONTS = 'thai-kaiwa-fonts', CORE = ["./","data.js","note.js","app.js","share.js","style.css","manifest.webmanifest","index.html","icon-192.png","apple-touch-icon.png"];
 self.addEventListener('install', e => e.waitUntil(caches.open(VER).then(c => c.addAll(CORE.map(u => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(k => Promise.all(k.filter(n => n.startsWith('thai-kaiwa-') && n !== VER && n !== FONTS).map(n => caches.delete(n)))).then(() => self.clients.claim())));
 self.addEventListener('fetch', e => {

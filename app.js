@@ -51,7 +51,8 @@ async function connect() {
   }, e => console.warn('db', e?.code));
 }
 const touch = () => { P.days[dayNo()] = 1; };
-const grade = (id, ok) => { const o = P.it[id] || { b: 0 }; const b = ok ? Math.min(o.b + 1, 6) : 1; P.it[id] = { b, d: dayNo() + GAP[b], t: Date.now() }; touch(); save(); };
+// 復習の日より前にもう一度正解しても、次の日は延ばさない
+const grade = (id, ok) => { const o = P.it[id] || { b: 0 }, early = ok && o.b > 0 && o.d > dayNo(), b = early ? o.b : ok ? Math.min(o.b + 1, 6) : 1; P.it[id] = { b, d: early ? o.d : dayNo() + GAP[b], t: Date.now() }; touch(); save(); };
 const known = id => P.it[id]?.b > 0;
 const dueIds = () => Object.keys(P.it).filter(id => P.it[id].d <= dayNo() && (W[id] || L(id.slice(2))));
 
@@ -180,8 +181,11 @@ async function startScene(i, from = 0) {
   const me = lesson; await Promise.all([load('letters'), load('s' + (i + 1))]);
   if (lesson === me) step();
 }
+// 1回20語まで。日がたっているものから先に出す
+const RV = 20;
 function startReview(ids) {
-  lesson = { review: true, st: shuf(ids).slice(0, 20).map((id, n) => ({ n, t: 'q', mk: () => reviewQ(id) })), at: 0, ok: 0, ng: 0 };
+  const list = [...ids].sort((a, b) => P.it[a].d - P.it[b].d).slice(0, RV);
+  lesson = { review: true, cnt: list.length, miss: new Set(), st: shuf(list).map((id, n) => ({ n, t: 'q', mk: () => reviewQ(id) })), at: 0, ok: 0, ng: 0 };
   lesson.st.push({ t: 'rend', n: lesson.st.length }); lesson.total = lesson.st.length; document.body.classList.add('inlesson');
   app.innerHTML = '<p class="wait">音声を読み込んでいます…</p>'; const me = lesson;
   Promise.all(['letters', ...S.map((s, i) => 's' + (i + 1))].map(load)).then(() => lesson === me && step());
@@ -227,7 +231,7 @@ function quiz(x) {
     const o = q.opts[b.dataset.i]; $$('.opt').forEach((c, i) => { c.disabled = true; if (q.opts[i].ok) c.classList.add('ok'); });
     if (!o.ok) b.classList.add('ng');
     if (q.id && (!x.again || !o.ok)) grade(q.id, o.ok); else touch();
-    lesson[o.ok ? 'ok' : 'ng']++; if (!o.ok) requeue(x);
+    lesson[o.ok ? 'ok' : 'ng']++; if (!o.ok) { lesson.miss?.add(q.id); requeue(x); }
     if (q.seq || q.sgn) sayAll(q.seq || q.sgn); else say(q.after || q.auto || q.ans.th); verdict(o.ok, q.ans);
   });
 }
@@ -308,7 +312,8 @@ function end(x, s) {
 }
 function rend() {
   if (lesson.drill) { const k = lesson.drill; frame(`<div class="scene"><h1>練習おわり</h1><p>${lesson.ok}問正解${lesson.ng ? `、まちがい${lesson.ng}問` : '。全問正解です'}</p></div>`, '<button class="btn2" id="ag">もう一度</button><button class="go" id="hm">手帳へ</button>'); $('#hm').onclick = leave; $('#ag').onclick = () => drill(k); return; }
-  frame(`<div class="scene"><h1>復習おわり</h1><p>${lesson.ok}問正解${lesson.ng ? `、まちがえた${lesson.ng}問は明日もう一度出ます` : '。全部覚えていました'}</p></div>`, '<span></span><button class="go" id="hm">路線図へ</button>'); $('#hm').onclick = leave;
+  const n = lesson.cnt, miss = lesson.miss.size, rest = dueIds().length;
+  frame(`<div class="scene"><h1>${rest ? `${n}問おわり。あと${rest}問あります` : '復習おわり'}</h1><p>${n}問のうち${n - miss}問、覚えていました${miss ? `。まちがえた${miss}問は明日もう一度出ます` : ''}</p></div>`, rest ? `<button class="btn2" id="hm">今日はここまで</button><button class="go" id="more">つづけて${Math.min(RV, rest)}問</button>` : '<span></span><button class="go" id="hm">路線図へ</button>'); $('#hm').onclick = leave; const mo = $('#more'); if (mo) mo.onclick = () => { stop(); startReview(dueIds()); };
 }
 
 /* ---------- 路線図（ホーム） ---------- */
@@ -481,7 +486,16 @@ ${input && !isThai ? `学習者の最新の入力は「${input}」です（日�
 const applyKana = () => { document.body.classList.toggle('nokana', !P.kana.v); $$('#kanaBtn,#k2').forEach(b => b.setAttribute('aria-pressed', P.kana.v)); };
 const toggleKana = () => { P.kana = { v: !P.kana.v, t: Date.now() }; applyKana(); save(); };
 $('#kanaBtn').onclick = toggleKana;
-const PAGES = { home: ['会話', 'home', home], review: ['復習', 'rev', review], letters: ['文字', 'let', letters], words: ['ことば', 'word', wordsPage], note: ['手帳', 'note', notePage], ...(SH ? { guide: ['使い方', 'guide', () => SH.guide({ app, ruby, esc })] } : { chat: ['自由会話', 'chat', chatPage] }) };
+// 保存したファイルの記録を、今の記録に足す（項目ごとに新しいほうを残す）。形の合わないものは捨てる
+function restore(d) {
+  if (d?.app !== 'thai-kaiwa' || typeof d.p !== 'object' || !d.p) throw Error('形が違う');
+  const n = (v, m) => Number.isFinite(v) ? Math.min(Math.max(0, Math.floor(v)), m) : 0, now = Date.now(), r = blank(), it = v => Object.entries(v && typeof v === 'object' ? v : {}).filter(x => x[1]);
+  for (const [k, v] of it(d.p.it)) if (Object.hasOwn(W, k) || (k.startsWith('L:') && L(k.slice(2)))) r.it[k] = { b: n(v.b, 6), d: n(v.d, dayNo() + 60), t: n(v.t, now) };
+  for (const [k, v] of it(d.p.sc)) if (Object.hasOwn(S, k) && /^\d+$/.test(k)) r.sc[k] = { ...(v.done ? { done: 1 } : {}), n: n(v.n, 200), t: n(v.t, now) };
+  for (const [k] of it(d.p.days)) if (/^\d{4,6}$/.test(k)) r.days[k] = 1;
+  P = merge(P, r); save();
+}
+const PAGES = { home: ['会話', 'home', home], review: ['復習', 'rev', review], letters: ['文字', 'let', letters], words: ['ことば', 'word', wordsPage], note: ['手帳', 'note', notePage], ...(SH ? { guide: ['使い方', 'guide', () => SH.guide({ app, ruby, esc, out: () => P, put: restore })] } : { chat: ['自由会話', 'chat', chatPage] }) };
 function route() {
   const k = PAGES[location.hash.slice(1)] ? location.hash.slice(1) : 'home'; if (lesson) { stop(); lesson = null; document.body.classList.remove('inlesson'); } closeSheet();
   const due = dueIds().length;
